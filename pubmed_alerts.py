@@ -38,7 +38,8 @@ TOOL = "hattori-lab-pubmed-alerts"
 LOOKBACK_DAYS = 7          # window re-checked every run; dedupe handles overlap
 STATE_KEEP_DAYS = 120      # forget posted PMIDs after this long
 MAX_POSTS_PER_RUN = 40     # safety cap per search so a bad query can't flood a channel
-POST_DELAY_S = 2.0         # pause between Teams posts
+POST_DELAY_S = 4.0         # pause between Teams posts
+BACKFILL_DELAY_S = 20.0    # slower pace for backfills (Teams throttles bursts of bot posts)
 
 JOURNAL_NAMES: dict = {}
 PRIVATE_FILE = ROOT / "private.local.json"   # local-only (gitignored) queries + journal names
@@ -262,7 +263,7 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(days=STATE_KEEP_DAYS)).isoformat()
-    for key in state:
+    for key in list(state):
         state[key] = {p: t for p, t in state[key].items() if t >= cutoff}
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
@@ -302,6 +303,7 @@ def main() -> int:
                     help="only run if the current New York hour is in this comma list "
                          "(used by the scheduled workflow, e.g. 8,11,14,17,20)")
     args = ap.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)   # live logs, even if the run is cancelled
 
     if args.slots:
         local = new_york_now()
@@ -341,9 +343,11 @@ def main() -> int:
             print(f"  posted test card using PMID {a['pmid']}")
             return 0
 
+        backfilled = state.setdefault(f"{key}__backfilled", {})
         if args.backfill:
-            new = list(pmids)
-            print(f"  backfill: {len(new)} papers from the last {args.backfill} days")
+            new = [p for p in pmids if p not in backfilled]
+            print(f"  backfill: {len(pmids)} papers from the last {args.backfill} days, "
+                  f"{len(new)} not yet backfilled")
         else:
             new = [p for p in pmids if p not in posted]
             print(f"  {len(pmids)} in last {LOOKBACK_DAYS} days, {len(new)} not yet posted")
@@ -373,11 +377,15 @@ def main() -> int:
             try:
                 post_card(webhook, build_card(a))
                 posted[a["pmid"]] = now
+                if args.backfill:
+                    backfilled[a["pmid"]] = now
+                save_state(state)  # record each post right away, so a cancelled run loses nothing
                 print(f"  posted PMID {a['pmid']}")
             except Exception as exc:
                 failures += 1
                 print(f"  FAILED PMID {a['pmid']}: {exc}", file=sys.stderr)
-            time.sleep(POST_DELAY_S)
+            # Teams throttles the Flow bot after ~25 quick posts, so backfills go slowly.
+            time.sleep(BACKFILL_DELAY_S if args.backfill else POST_DELAY_S)
 
     if not args.dry_run:
         save_state(state)
