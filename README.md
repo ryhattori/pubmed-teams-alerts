@@ -48,6 +48,7 @@ From the **Actions** tab → *PubMed alerts to Teams* → **Run workflow**, choo
 - `run` – check now (ignores the time-of-day schedule)
 - `dry-run` – list what would be posted (PMIDs only), post nothing
 - `test-top` / `test-intermediate` – post one labeled test card
+- `backfill-30-days` – post every match from the last 30 days (oldest first) and record them as posted
 
 Locally (Python 3.10+, no extra packages), put the queries in `private.local.json` (gitignored):
 

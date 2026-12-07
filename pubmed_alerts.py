@@ -295,6 +295,9 @@ def main() -> int:
     ap.add_argument("--seed", action="store_true", help="mark current papers posted without posting")
     ap.add_argument("--test", metavar="SEARCH_KEY", help="post one labeled test card to that channel")
     ap.add_argument("--only", metavar="SEARCH_KEY", help="process just this search")
+    ap.add_argument("--backfill", type=int, metavar="DAYS",
+                    help="post every match from the last DAYS days, oldest first, even if "
+                         "marked as posted (no per-run cap); then record them as posted")
     ap.add_argument("--slots", metavar="HOURS",
                     help="only run if the current New York hour is in this comma list "
                          "(used by the scheduled workflow, e.g. 8,11,14,17,20)")
@@ -324,7 +327,7 @@ def main() -> int:
         webhook = os.environ.get(s["webhook_env"])
         print(f"== {s['channel']} ({key})")
 
-        pmids = search_pmids(search_query(s), LOOKBACK_DAYS)
+        pmids = search_pmids(search_query(s), args.backfill or LOOKBACK_DAYS)
         posted = state.setdefault(key, {})
 
         if args.test:
@@ -338,8 +341,12 @@ def main() -> int:
             print(f"  posted test card using PMID {a['pmid']}")
             return 0
 
-        new = [p for p in pmids if p not in posted]
-        print(f"  {len(pmids)} in last {LOOKBACK_DAYS} days, {len(new)} not yet posted")
+        if args.backfill:
+            new = list(pmids)
+            print(f"  backfill: {len(new)} papers from the last {args.backfill} days")
+        else:
+            new = [p for p in pmids if p not in posted]
+            print(f"  {len(pmids)} in last {LOOKBACK_DAYS} days, {len(new)} not yet posted")
 
         if args.seed:
             for p in pmids:
@@ -348,7 +355,7 @@ def main() -> int:
         if not new:
             continue
 
-        if len(new) > MAX_POSTS_PER_RUN:
+        if len(new) > MAX_POSTS_PER_RUN and not args.backfill:
             print(f"  capping at {MAX_POSTS_PER_RUN} posts this run")
             new = new[:MAX_POSTS_PER_RUN]
 

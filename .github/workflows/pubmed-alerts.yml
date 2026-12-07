@@ -11,7 +11,7 @@ on:
         description: "run = normal check now; dry-run = print only; test-top / test-intermediate = one labeled test card"
         type: choice
         default: run
-        options: [run, dry-run, test-top, test-intermediate]
+        options: [run, dry-run, test-top, test-intermediate, backfill-30-days]
 
 permissions:
   contents: write   # to commit state/posted.json
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 45   # a 30-day backfill posts ~200 cards
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +47,7 @@ jobs:
             dry-run)           python pubmed_alerts.py --dry-run ;;
             test-top)          python pubmed_alerts.py --test top ;;
             test-intermediate) python pubmed_alerts.py --test intermediate ;;
+            backfill-30-days)  python pubmed_alerts.py --backfill 30 ;;
           esac
 
       - name: Save list of posted papers
