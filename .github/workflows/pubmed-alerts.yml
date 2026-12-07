@@ -1,0 +1,63 @@
+name: PubMed alerts to Teams
+
+on:
+  schedule:
+    # Every 3 hours, 8:07-20:07 New York time. GitHub cron is UTC, so these hours
+    # cover both EST and EDT; the script's --slots check drops the off-hour half.
+    - cron: "7 0,1,12,13,15,16,18,19,21,22 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "run = normal check now; dry-run = print only; test-top / test-intermediate = one labeled test card"
+        type: choice
+        default: run
+        options: [run, dry-run, test-top, test-intermediate]
+
+permissions:
+  contents: write   # to commit state/posted.json
+
+concurrency:
+  group: pubmed-alerts
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check PubMed and post to Teams
+        env:
+          TEAMS_WEBHOOK_TOP: ${{ secrets.TEAMS_WEBHOOK_TOP }}
+          TEAMS_WEBHOOK_INTERMEDIATE: ${{ secrets.TEAMS_WEBHOOK_INTERMEDIATE }}
+          PUBMED_QUERY_TOP: ${{ secrets.PUBMED_QUERY_TOP }}
+          PUBMED_QUERY_INTERMEDIATE: ${{ secrets.PUBMED_QUERY_INTERMEDIATE }}
+          JOURNAL_NAMES_JSON: ${{ secrets.JOURNAL_NAMES_JSON }}
+          NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
+          MODE: ${{ github.event.inputs.mode || 'scheduled' }}
+        run: |
+          case "$MODE" in
+            scheduled)         python pubmed_alerts.py --slots 8,11,14,17,20 ;;
+            run)               python pubmed_alerts.py ;;
+            dry-run)           python pubmed_alerts.py --dry-run ;;
+            test-top)          python pubmed_alerts.py --test top ;;
+            test-intermediate) python pubmed_alerts.py --test intermediate ;;
+          esac
+
+      - name: Save list of posted papers
+        if: always()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add state/posted.json
+          if git diff --cached --quiet; then
+            echo "No state change."
+          else
+            git commit -m "Update posted papers [skip ci]"
+            git push
+          fi

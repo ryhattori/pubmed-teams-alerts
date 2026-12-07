@@ -1,0 +1,14 @@
+[
+  {
+    "key": "top",
+    "channel": "Hattori Lab / Top journals",
+    "webhook_env": "TEAMS_WEBHOOK_TOP",
+    "query_env": "PUBMED_QUERY_TOP"
+  },
+  {
+    "key": "intermediate",
+    "channel": "Hattori Lab / Intermediate journals",
+    "webhook_env": "TEAMS_WEBHOOK_INTERMEDIATE",
+    "query_env": "PUBMED_QUERY_INTERMEDIATE"
+  }
+]
