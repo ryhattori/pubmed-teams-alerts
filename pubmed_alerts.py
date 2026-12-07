@@ -211,13 +211,12 @@ def build_card(a: dict, label: str | None = None) -> dict:
     if a["authors"]:
         body.append({"type": "TextBlock", "text": _md_escape(", ".join(a["authors"])),
                      "wrap": True, "spacing": "Small", "size": "Small"})
-    links = []
+    # One link: the journal's own page via DOI; PubMed only if the paper has no DOI.
     if a["doi"]:
-        links.append(f"[Journal page](https://doi.org/{a['doi']})")
-    links.append(f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{a['pmid']}/)")
-    if a["pmc"]:
-        links.append(f"[Free full text (PMC)](https://pmc.ncbi.nlm.nih.gov/articles/{a['pmc']}/)")
-    body.append({"type": "TextBlock", "text": " · ".join(links), "wrap": True})
+        link = f"[Journal page](https://doi.org/{a['doi']})"
+    else:
+        link = f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{a['pmid']}/)"
+    body.append({"type": "TextBlock", "text": link, "wrap": True})
     for para in a["abstract"] or ["(No abstract in PubMed.)"]:
         body.append({"type": "TextBlock", "text": _md_escape(para), "wrap": True})
     return {

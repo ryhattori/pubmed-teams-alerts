@@ -14,7 +14,7 @@ The PubMed queries themselves are kept out of the repo (see *Secrets* below).
 - **Title** (bold)
 - *Journal* and publication date
 - Full author list
-- Links: journal page (via DOI), PubMed, and PubMed Central when free full text exists
+- Link to the journal page (via DOI; PubMed only if the paper has no DOI)
 - Full abstract
 
 ## How it runs
