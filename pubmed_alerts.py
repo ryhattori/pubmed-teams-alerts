@@ -39,7 +39,7 @@ LOOKBACK_DAYS = 7          # window re-checked every run; dedupe handles overlap
 STATE_KEEP_DAYS = 120      # forget posted PMIDs after this long
 MAX_POSTS_PER_RUN = 40     # safety cap per search so a bad query can't flood a channel
 POST_DELAY_S = 4.0         # pause between Teams posts
-BACKFILL_DELAY_S = 20.0    # slower pace for backfills (Teams throttles bursts of bot posts)
+BACKFILL_DELAY_S = 30.0    # Teams throttles Flow-bot bursts (HTTP 429, Retry-After 25 s)
 
 JOURNAL_NAMES: dict = {}
 PRIVATE_FILE = ROOT / "private.local.json"   # local-only (gitignored) queries + journal names

@@ -23,7 +23,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 120  # a 30-day backfill posts ~200 cards at one per 20 s
+    timeout-minutes: 150  # a 30-day backfill posts ~200 cards at one per 30 s
     steps:
       - uses: actions/checkout@v4
 
