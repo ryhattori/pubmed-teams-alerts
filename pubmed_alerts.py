@@ -18,6 +18,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -123,6 +124,85 @@ def fetch_articles(pmids: list[str]) -> list[dict]:
     return out
 
 
+# ------------------------------------------------- abstracts PubMed lacks
+
+BROWSER_UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/130.0 Safari/537.36")
+MIN_SUMMARY_CHARS = 150    # shorter page descriptions are usually generic blurbs
+
+
+def _fetch(url: str, browser: bool = False) -> str:
+    ua = BROWSER_UA if browser else f"{TOOL} (+https://github.com/ryhattori/pubmed-teams-alerts)"
+    req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept": "text/html,application/json"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def _clean(markup: str) -> str:
+    txt = html.unescape(re.sub(r"<[^>]+>", " ", markup))
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return re.sub(r"^(Abstract|Summary)[:.]?\s+", "", txt, flags=re.I)
+
+
+def _from_europepmc(doi: str) -> str:
+    q = urllib.parse.quote(f'DOI:"{doi}"')
+    res = json.loads(_fetch("https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+                            f"?query={q}&resultType=core&format=json"))["resultList"]["result"]
+    return _clean(res[0].get("abstractText", "")) if res else ""
+
+
+def _from_crossref(doi: str) -> str:
+    msg = json.loads(_fetch(f"https://api.crossref.org/works/{urllib.parse.quote(doi)}"))["message"]
+    return _clean(msg.get("abstract", ""))
+
+
+def _from_openalex(doi: str) -> str:
+    inv = json.loads(_fetch(f"https://api.openalex.org/works/doi:{doi}")).get("abstract_inverted_index")
+    if not inv:
+        return ""
+    words = sorted((i, w) for w, idx in inv.items() for i in idx)
+    return " ".join(w for _, w in words)
+
+
+def _from_journal_page(doi: str) -> str:
+    page = _fetch(f"https://doi.org/{doi}", browser=True)
+    best = ""
+    for tag in re.findall(r"<meta\b[^>]*>", page, re.I):
+        name = re.search(r'(?:name|property)\s*=\s*"([^"]+)"', tag, re.I)
+        content = re.search(r'content\s*=\s*"([^"]*)"', tag, re.I)
+        if name and content and name.group(1).lower() in (
+                "citation_abstract", "dc.description", "og:description", "description"):
+            txt = _clean(content.group(1))
+            if len(txt) > len(best):
+                best = txt
+    return best if len(best) >= MIN_SUMMARY_CHARS else ""
+
+
+ABSTRACT_SOURCES = [   # (label shown on the card, lookup)
+    ("Abstract from Europe PMC", _from_europepmc),
+    ("Abstract from Crossref", _from_crossref),
+    ("Abstract from OpenAlex", _from_openalex),
+    ("Summary from the journal page (no abstract in PubMed)", _from_journal_page),
+]
+
+
+def fill_missing_abstracts(articles: list[dict]) -> None:
+    """For papers PubMed has no abstract for, try other sources by DOI."""
+    for a in articles:
+        if a["abstract"] or not a["doi"]:
+            continue
+        for label, lookup in ABSTRACT_SOURCES:
+            try:
+                txt = lookup(a["doi"])
+            except Exception as exc:
+                print(f"  PMID {a['pmid']}: {lookup.__name__} failed ({exc})", file=sys.stderr)
+                continue
+            if txt:
+                a["abstract"], a["abstract_source"] = [txt], label
+                print(f"  PMID {a['pmid']}: no PubMed abstract; used {lookup.__name__}")
+                break
+
+
 # ------------------------------------------------------------------- parsing
 
 def _text(el) -> str:
@@ -218,7 +298,10 @@ def build_card(a: dict, label: str | None = None) -> dict:
     else:
         link = f"[PubMed](https://pubmed.ncbi.nlm.nih.gov/{a['pmid']}/)"
     body.append({"type": "TextBlock", "text": link, "wrap": True})
-    for para in a["abstract"] or ["(No abstract in PubMed.)"]:
+    if a.get("abstract_source"):
+        body.append({"type": "TextBlock", "text": f"_{a['abstract_source']}_", "wrap": True,
+                     "isSubtle": True, "size": "Small"})
+    for para in a["abstract"] or ["(No abstract found.)"]:
         body.append({"type": "TextBlock", "text": _md_escape(para), "wrap": True})
     return {
         "type": "message",
@@ -345,6 +428,7 @@ def main() -> int:
             if not pmids:
                 print("  no recent papers to use as a test example"); return 1
             a = fetch_articles(pmids[:1])[0]
+            fill_missing_abstracts([a])
             card = build_card(a, label="[TEST - PubMed alert script, please ignore]")
             if not webhook:
                 print(f"  {s['webhook_env']} is not set"); return 1
@@ -373,6 +457,7 @@ def main() -> int:
             new = new[:MAX_POSTS_PER_RUN]
 
         articles = fetch_articles(new)
+        fill_missing_abstracts(articles)
         articles.reverse()  # oldest first, so the newest ends up at the bottom of the channel
         for a in articles:
             if args.dry_run:
