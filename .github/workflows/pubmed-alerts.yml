@@ -2,9 +2,10 @@ name: PubMed alerts to Teams
 
 on:
   schedule:
-    # Every 3 hours, 8:07-20:07 New York time. GitHub cron is UTC, so these hours
-    # cover both EST and EDT; the script's --slots check drops the off-hour half.
-    - cron: "7 0,1,12,13,15,16,18,19,21,22 * * *"
+    # Hourly, because GitHub drops or delays many scheduled runs. The script's
+    # --slots check runs each 3-hour slot (8, 11, 14, 17, 20 New York time) once,
+    # on the first trigger at or after its start, and skips the rest.
+    - cron: "17 * * * *"
   workflow_dispatch:
     inputs:
       mode:

@@ -305,13 +305,20 @@ def main() -> int:
     args = ap.parse_args()
     sys.stdout.reconfigure(line_buffering=True)   # live logs, even if the run is cancelled
 
+    slot_id = None
     if args.slots:
+        # GitHub drops or delays many cron triggers, so the workflow fires hourly and
+        # each slot runs once, on the first trigger at or after its start hour.
         local = new_york_now()
-        allowed = {int(h) for h in args.slots.split(",")}
-        if local.hour not in allowed:
-            print(f"New York time is {local:%H:%M}; not a check slot ({args.slots}). Skipping.")
+        started = [h for h in sorted(int(h) for h in args.slots.split(",")) if h <= local.hour]
+        if not started:
+            print(f"New York time is {local:%H:%M}; before the first slot ({args.slots}). Skipping.")
             return 0
-        print(f"New York time is {local:%H:%M}; running scheduled check.")
+        slot_id = f"{local:%Y-%m-%d} {started[-1]:02d}:00"
+        if slot_id in load_state().get("_slots_done", {}):
+            print(f"New York time is {local:%H:%M}; slot {slot_id} already checked. Skipping.")
+            return 0
+        print(f"New York time is {local:%H:%M}; running check for slot {slot_id}.")
 
     global JOURNAL_NAMES
     JOURNAL_NAMES = journal_names()
@@ -387,6 +394,8 @@ def main() -> int:
             # Teams throttles the Flow bot after ~25 quick posts, so backfills go slowly.
             time.sleep(BACKFILL_DELAY_S if args.backfill else POST_DELAY_S)
 
+    if slot_id and not args.dry_run:
+        state.setdefault("_slots_done", {})[slot_id] = now
     if not args.dry_run:
         save_state(state)
     return 1 if failures else 0
