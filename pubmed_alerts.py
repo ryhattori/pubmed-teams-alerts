@@ -263,8 +263,10 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     cutoff = (datetime.now(timezone.utc) - timedelta(days=STATE_KEEP_DAYS)).isoformat()
-    for key in list(state):
-        state[key] = {p: t for p, t in state[key].items() if t >= cutoff}
+    for entries in state.values():
+        # Prune in place: main() holds references to these dicts while it posts.
+        for p in [p for p, t in entries.items() if t < cutoff]:
+            del entries[p]
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     STATE_FILE.write_text(json.dumps(state, indent=1, sort_keys=True) + "\n", encoding="utf-8")
 
