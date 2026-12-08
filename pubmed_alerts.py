@@ -384,6 +384,8 @@ def main() -> int:
     ap.add_argument("--backfill", type=int, metavar="DAYS",
                     help="post every match from the last DAYS days, oldest first, even if "
                          "marked as posted (no per-run cap); then record them as posted")
+    ap.add_argument("--repost", metavar="PMID",
+                    help="post this already-posted paper again, to the channel it went to")
     ap.add_argument("--slots", metavar="HOURS",
                     help="only run if the current New York hour is in this comma list "
                          "(used by the scheduled workflow, e.g. 8,11,14,17,20)")
@@ -411,6 +413,16 @@ def main() -> int:
     state = load_state()
     now = datetime.now(timezone.utc).isoformat()
     failures = 0
+
+    if args.repost:
+        for s in searches:
+            if args.repost in state.get(s["key"], {}):
+                arts = fetch_articles([args.repost])
+                fill_missing_abstracts(arts)
+                post_card(os.environ[s["webhook_env"]], build_card(arts[0]))
+                print(f"reposted PMID {args.repost} to {s['channel']}")
+                return 0
+        print(f"PMID {args.repost} was never posted; nothing to repost"); return 1
 
     for s in searches:
         key = s["key"]

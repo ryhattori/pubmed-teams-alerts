@@ -12,7 +12,11 @@ on:
         description: "run = normal check now; dry-run = print only; test-top / test-intermediate = one labeled test card"
         type: choice
         default: run
-        options: [run, dry-run, test-top, test-intermediate, backfill-30-days]
+        options: [run, dry-run, test-top, test-intermediate, backfill-30-days, repost]
+      pmid:
+        description: "PMID to post again (repost mode only)"
+        type: string
+        default: ""
 
 permissions:
   contents: write   # to commit state/posted.json
@@ -41,6 +45,7 @@ jobs:
           JOURNAL_NAMES_JSON: ${{ secrets.JOURNAL_NAMES_JSON }}
           NCBI_API_KEY: ${{ secrets.NCBI_API_KEY }}
           MODE: ${{ github.event.inputs.mode || 'scheduled' }}
+          PMID: ${{ github.event.inputs.pmid }}
         run: |
           case "$MODE" in
             scheduled)         python pubmed_alerts.py --slots 8,11,14,17,20 ;;
@@ -49,6 +54,7 @@ jobs:
             test-top)          python pubmed_alerts.py --test top ;;
             test-intermediate) python pubmed_alerts.py --test intermediate ;;
             backfill-30-days)  python pubmed_alerts.py --backfill 30 ;;
+            repost)            python pubmed_alerts.py --repost "$PMID" ;;
           esac
 
       - name: Save list of posted papers
